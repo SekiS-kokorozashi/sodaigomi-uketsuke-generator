@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>粗大ごみ 受付番号ジェネレーター</title>
+<style>
+  :root{
+    --ink:#1a1a17;
+    --paper:#ffffff;
+    --board:#e7e4dc;
+    --board-line:#d3cfc4;
+    --seal:#b8382e;        /* 朱色: 官製通知の判子の色 */
+    --seal-deep:#8f2b23;
+    --muted:#6a665c;
+    --field:#f6f4ee;
+    --field-line:#cfcabd;
+    --focus:#b8382e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic",
+                "Noto Sans JP",Meiryo,system-ui,sans-serif;
+    color:var(--ink);
+    background:
+      repeating-linear-gradient(90deg,transparent 0 39px,rgba(0,0,0,.02) 39px 40px),
+      var(--board);
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- app shell ---------- */
+  .wrap{max-width:1120px;margin:0 auto;padding:28px 22px 60px;
+        display:grid;grid-template-columns:340px 1fr;gap:34px;align-items:start}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr;gap:22px}}
+
+  header.masthead{grid-column:1/-1;display:flex;align-items:baseline;gap:14px;
+    border-bottom:2px solid var(--ink);padding-bottom:12px;margin-bottom:2px}
+  .seal{display:inline-grid;place-items:center;width:40px;height:40px;flex:0 0 40px;
+    border:2px solid var(--seal);color:var(--seal);border-radius:6px;
+    font-weight:800;font-size:19px;line-height:1;letter-spacing:-1px;
+    transform:rotate(-4deg)}
+  .masthead h1{font-size:19px;font-weight:800;letter-spacing:.04em;margin:0}
+  .masthead .sub{margin-left:auto;font-size:11.5px;color:var(--muted);letter-spacing:.14em}
+
+  /* ---------- controls ---------- */
+  .panel{background:var(--paper);border:1px solid var(--board-line);
+    border-radius:12px;padding:20px 20px 22px;
+    box-shadow:0 1px 0 #fff inset, 0 10px 30px -22px rgba(0,0,0,.5)}
+  .fld{margin-bottom:17px}
+  .fld:last-child{margin-bottom:0}
+  label.k{display:block;font-size:11.5px;font-weight:700;letter-spacing:.11em;
+    color:var(--muted);margin-bottom:7px;text-transform:none}
+  input[type=text]{width:100%;font:inherit;font-size:16px;padding:11px 12px;
+    background:var(--field);border:1px solid var(--field-line);border-radius:8px;color:var(--ink)}
+  input[type=text]#num{font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.06em}
+  input:focus{outline:2px solid var(--focus);outline-offset:1px;border-color:transparent}
+
+  .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0;
+    border:1px solid var(--field-line);border-radius:8px;overflow:hidden;background:var(--field)}
+  .seg button{font:inherit;font-size:13.5px;font-weight:700;padding:9px 4px;border:0;
+    background:transparent;color:var(--muted);cursor:pointer;letter-spacing:.02em;
+    border-left:1px solid var(--field-line)}
+  .seg button:first-child{border-left:0}
+  .seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+  .seg.seal button[aria-pressed="true"]{background:var(--seal)}
+
+  .row{display:flex;gap:10px}
+  .row .fld{flex:1;margin-bottom:0}
+
+  .chk{display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--ink);
+    cursor:pointer;user-select:none;margin-top:2px}
+  .chk input{width:17px;height:17px;accent-color:var(--seal)}
+
+  .actions{display:flex;gap:10px;margin-top:22px}
+  .btn{flex:1;font:inherit;font-weight:800;font-size:15px;padding:13px 10px;border-radius:9px;
+    cursor:pointer;border:1px solid var(--ink);letter-spacing:.03em}
+  .btn.primary{background:var(--seal);border-color:var(--seal-deep);color:#fff}
+  .btn.primary:hover{background:var(--seal-deep)}
+  .btn.ghost{background:#fff;color:var(--ink)}
+  .btn.ghost:hover{background:#f2efe8}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:12px;line-height:1.6}
+
+  /* ---------- preview stage ---------- */
+  .stageWrap{position:relative}
+  .stageTag{position:absolute;top:-9px;left:14px;background:var(--board);
+    padding:0 8px;font-size:11px;letter-spacing:.16em;color:var(--muted);z-index:2}
+  .stage{border:1px dashed var(--board-line);border-radius:12px;padding:22px;
+    background:
+      linear-gradient(var(--paper),var(--paper)) padding-box,
+      repeating-linear-gradient(45deg,#efece5 0 8px,#e7e4dc 8px 16px) border-box;
+    display:grid;place-items:center;overflow:hidden;min-height:360px}
+  .scaler{transform-origin:top center}
+
+  /* ---------- the printable sheet ---------- */
+  .sheet{background:#fff;color:#000;position:relative;overflow:hidden;
+    box-shadow:0 14px 40px -18px rgba(0,0,0,.55)}
+  .sheet .frame{position:absolute;inset:12mm;border:2.4mm solid #000}
+  .sheet .inner{position:absolute;inset:12mm;padding:9mm 10mm;
+    display:flex;flex-direction:column}
+  .sheet .eyebrow{display:flex;align-items:center;gap:4mm;
+    color:var(--seal);font-weight:800}
+  .sheet .eyebrow .mark{border:1.6mm solid var(--seal);border-radius:2mm;
+    padding:.4mm 2mm;transform:rotate(-4deg)}
+  .sheet .label{font-weight:800;letter-spacing:.06em;color:#000;margin-top:2mm}
+  .sheet .numbox{flex:1;display:flex;align-items:center;justify-content:center;
+    min-height:0}
+  .sheet .num{font-weight:800;line-height:.92;letter-spacing:.02em;
+    font-variant-numeric:tabular-nums;white-space:nowrap;color:#000}
+  .sheet .foot{display:flex;gap:8mm;align-items:flex-end}
+  .sheet .foot .cell{flex:1;border-bottom:.7mm solid #000;padding-bottom:1.5mm;
+    display:flex;align-items:flex-end;gap:3mm}
+  .sheet .foot .cell .ck{font-weight:700;color:#333;white-space:nowrap}
+  .sheet .foot .cell .cv{font-weight:700;color:#000}
+  .sheet .foot .cell.empty{border-bottom-style:solid}
+  .sheet.hideFoot .foot{display:none}
+
+  /* ---------- print ---------- */
+  @media print{
+    body{background:#fff}
+    .wrap{display:block;max-width:none;margin:0;padding:0}
+    .masthead,.panel,.stageTag,.stage>.note{display:none!important}
+    .stageWrap,.stage{border:0;padding:0;margin:0;background:#fff;min-height:0}
+    html,body{height:auto!important}
+    .scaler{transform:none!important;width:auto!important;height:auto!important}
+    .sheet{box-shadow:none;page-break-inside:avoid;break-inside:avoid;
+      page-break-after:avoid;break-after:avoid}
+    .sheet .frame,.sheet .inner{inset:0}
+  }
+  #pageStyle{}
+</style>
+<style id="pageStyle">@page{size:210mm 297mm;margin:0}</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <span class="seal">粗</span>
+    <h1>受付番号ジェネレーター</h1>
+    <span class="sub">粗大ごみ 貼り紙 / A4</span>
+  </header>
+
+  <!-- controls -->
+  <section class="panel" aria-label="設定">
+    <div class="fld">
+      <label class="k" for="num">受付番号</label>
+      <input type="text" id="num" inputmode="numeric" value="2606026542" autocomplete="off">
+    </div>
+
+    <div class="fld">
+      <label class="k">用紙の向き</label>
+      <div class="seg" id="orient" role="group" aria-label="用紙の向き">
+        <button type="button" data-v="portrait"  aria-pressed="true">縦</button>
+        <button type="button" data-v="landscape" aria-pressed="false">横</button>
+      </div>
+    </div>
+
+    <div class="fld">
+      <label class="k">表示する桁</label>
+      <div class="seg" id="digits" role="group" aria-label="表示する桁">
+        <button type="button" data-v="all" aria-pressed="true">全部</button>
+        <button type="button" data-v="6" aria-pressed="false">下6桁</button>
+        <button type="button" data-v="5" aria-pressed="false">下5桁</button>
+        <button type="button" data-v="4" aria-pressed="false">下4桁</button>
+      </div>
+    </div>
+
+    <div class="fld">
+      <label class="k" for="label">見出し</label>
+      <input type="text" id="label" value="粗大ごみ　受付番号" autocomplete="off">
+    </div>
+
+    <div class="row">
+      <div class="fld">
+        <label class="k" for="date">収集日</label>
+        <input type="text" id="date" placeholder="例）7月15日" autocomplete="off">
+      </div>
+      <div class="fld">
+        <label class="k" for="name">お名前</label>
+        <input type="text" id="name" placeholder="任意" autocomplete="off">
+      </div>
+    </div>
+
+    <label class="chk" style="margin-top:14px">
+      <input type="checkbox" id="showFoot" checked>
+      収集日・お名前の記入欄を表示
+    </label>
+
+    <div class="actions">
+      <button class="btn primary" id="print">PDFで保存 / 印刷</button>
+    </div>
+    <p class="hint">「PDFで保存」を押すと印刷画面が開きます。送信先を「PDFに保存」にすると、この1枚がそのままA4のPDFになります。<br>
+    ※自治体で桁数の指定（下◯桁など）がある場合は上で切り替えてください。</p>
+  </section>
+
+  <!-- preview -->
+  <section class="stageWrap">
+    <span class="stageTag">プレビュー</span>
+    <div class="stage">
+      <div class="scaler" id="scaler">
+        <div class="sheet" id="sheet">
+          <div class="frame"></div>
+          <div class="inner">
+            <div class="eyebrow" id="eyebrow"><span class="mark">受付</span><span>RECEPTION No.</span></div>
+            <div class="label" id="labelOut">粗大ごみ　受付番号</div>
+            <div class="numbox"><div class="num" id="numOut">2606026542</div></div>
+            <div class="foot" id="foot">
+              <div class="cell" id="cellDate"><span class="ck">収集日</span><span class="cv" id="dateOut"></span></div>
+              <div class="cell" id="cellName"><span class="ck">お名前</span><span class="cv" id="nameOut"></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const state = { orient:"portrait", digits:"all" };
+
+  const MM = 96/25.4;                 // css px per mm
+  const SIZES = { portrait:[210,297], landscape:[297,210] };
+
+  const sheet=$("sheet"), scaler=$("scaler"), numOut=$("numOut");
+
+  function seg(groupId, key, after){
+    const g=$(groupId);
+    g.addEventListener("click",e=>{
+      const b=e.target.closest("button"); if(!b) return;
+      [...g.children].forEach(x=>x.setAttribute("aria-pressed", x===b));
+      state[key]=b.dataset.v; after();
+    });
+  }
+
+  function shownNumber(){
+    const raw=($("num").value||"").replace(/\s+/g,"");
+    if(state.digits==="all") return raw;
+    const n=parseInt(state.digits,10);
+    return raw.length>n ? raw.slice(-n) : raw;
+  }
+
+  function applyPageStyle(){
+    const [w,h]=SIZES[state.orient];
+    $("pageStyle").textContent=`@page{size:${w}mm ${h}mm;margin:0}`;
+  }
+
+  function layout(){
+    const [w,h]=SIZES[state.orient];
+    sheet.style.width  = w+"mm";
+    sheet.style.height = h+"mm";
+
+    // footer visibility
+    const showFoot=$("showFoot").checked;
+    sheet.classList.toggle("hideFoot", !showFoot);
+    const dv=$("date").value.trim(), nv=$("name").value.trim();
+    $("dateOut").textContent=dv; $("nameOut").textContent=nv;
+    $("cellDate").classList.toggle("empty", dv==="");
+    $("cellName").classList.toggle("empty", nv==="");
+
+    // text content
+    $("labelOut").textContent=$("label").value||"";
+    numOut.textContent=shownNumber()||"\u00A0";
+
+    // type scale relative to sheet width (mm-based, orientation aware)
+    const px = mm=>mm*MM;
+    const sheetW=px(w), sheetH=px(h);
+    $("eyebrow").style.fontSize = px(6)+"px";
+    $("eyebrow").style.gap = px(4)+"px";
+    $("labelOut").style.fontSize = px(state.orient==="portrait"?11:10)+"px";
+    document.querySelectorAll(".foot .ck,.foot .cv").forEach(el=>{
+      el.style.fontSize = px(6.5)+"px";
+    });
+
+    fitNumber(sheetW);
+    scaleToStage(sheetW,sheetH);
+  }
+
+  // shrink number to fit the inner width (and a height cap)
+  function fitNumber(sheetW){
+    const innerW = sheetW - (12*2 + 10*2)*MM; // frame inset 12mm + padding 10mm each side
+    const cap = state.orient==="portrait" ? 150 : 120; // mm-ish visual cap via px
+    let size = 100;
+    numOut.style.fontSize = size+"px";
+    const w = numOut.scrollWidth || 1;
+    size = Math.floor(size * innerW / w * 0.98);
+    size = Math.max(24, Math.min(size, cap*MM*0.62));
+    numOut.style.fontSize = size+"px";
+  }
+
+  function scaleToStage(sheetW,sheetH){
+    const stage=scaler.parentElement;
+    const avail=stage.clientWidth - 0;
+    let s = avail / sheetW;
+    s = Math.min(s, 1.1);
+    scaler.style.transform = `scale(${s})`;
+    // reserve correct height so the dashed box wraps the scaled sheet
+    scaler.style.height = (sheetH*s)+"px";
+    scaler.style.width  = (sheetW*s)+"px";
+  }
+
+  // wire up
+  seg("orient","orient",()=>{applyPageStyle();layout();});
+  seg("digits","digits",layout);
+  ["num","label","date","name"].forEach(id=>$(id).addEventListener("input",layout));
+  $("showFoot").addEventListener("change",layout);
+  $("print").addEventListener("click",()=>window.print());
+  window.addEventListener("resize",()=>layout());
+
+  applyPageStyle();
+  layout();
+})();
+</script>
+</body>
+</html>
